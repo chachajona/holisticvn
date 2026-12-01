@@ -1,0 +1,9 @@
+services:
+  web:
+    command: npm run dev -- --hostname 0.0.0.0 --port "$PORT"
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    health: /
+    portal:
+      title: HolisticVN
+      description: Next.js dev server with fallback content unless .env.local is configured.

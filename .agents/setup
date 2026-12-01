@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Prepares an Amp orb for this repository: Node.js from .nvmrc and npm dependencies.
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$repo_root"
+
+step() {
+  local label="$1"
+  shift
+  local start=$SECONDS
+  echo "==> $label"
+  "$@"
+  echo "<== $label ($((SECONDS - start))s)"
+}
+
+node_major="$(tr -d '[:space:]v' < .nvmrc)"
+node_dir="/opt/node-v$node_major"
+
+# Keep the base image's Node untouched (preinstalled global tools use it) and
+# put the pinned major first on PATH for login shells, which Amp and orb
+# services use.
+install_node() {
+  if [[ -x "$node_dir/bin/node" ]] &&
+    [[ "$("$node_dir/bin/node" --version)" == "v$node_major."* ]]; then
+    echo "Node $("$node_dir/bin/node" --version) already installed"
+  else
+    local version
+    version="$(curl -fsSL https://nodejs.org/dist/index.json |
+      jq -r --arg p "v$node_major." '[.[] | select(.version | startswith($p))][0].version')"
+    echo "Installing Node $version"
+    local tmp
+    tmp="$(mktemp -d)"
+    curl -fsSL "https://nodejs.org/dist/$version/node-$version-linux-x64.tar.xz" |
+      tar -xJ -C "$tmp" --strip-components=1
+    sudo rm -rf "$node_dir"
+    sudo mv "$tmp" "$node_dir"
+    sudo chmod -R a+rX "$node_dir"
+  fi
+
+  # One managed block, rewritten each run so a changed .nvmrc replaces it.
+  local begin="# BEGIN holisticvn Node.js from .nvmrc" end="# END holisticvn Node.js from .nvmrc"
+  touch "$HOME/.bash_profile"
+  sed -i "/^$begin\$/,/^$end\$/d" "$HOME/.bash_profile"
+  cat >> "$HOME/.bash_profile" <<EOF
+$begin
+case ":\$PATH:" in
+  *":$node_dir/bin:"*) ;;
+  *) export PATH="$node_dir/bin:\$PATH" ;;
+esac
+$end
+EOF
+}
+
+install_deps() {
+  # npm ci always deletes node_modules; skip it when the installed tree
+  # already matches the lockfile and Node version.
+  local stamp="node_modules/.orb-setup-stamp"
+  local want
+  want="$(node --version) $(sha256sum package-lock.json | cut -d' ' -f1)"
+  if [[ -f "$stamp" && "$(cat "$stamp")" == "$want" ]]; then
+    echo "node_modules matches package-lock.json; skipping npm ci"
+    return
+  fi
+  npm ci --prefer-offline --no-audit --no-fund
+  echo "$want" > "$stamp"
+}
+
+step "Install Node.js $node_major" install_node
+export PATH="$node_dir/bin:$PATH"
+export NEXT_TELEMETRY_DISABLED=1
+step "Install npm dependencies" install_deps
