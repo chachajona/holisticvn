@@ -5,7 +5,9 @@ node_modules
 coverage
 *.tsbuildinfo
 .DS_Store
-.agents/
+.agents/*
+!.agents/setup
+.amp/portals/
 .impeccable/
 .playwright-mcp/
 .context/

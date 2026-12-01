@@ -33,6 +33,8 @@ const contentSecurityPolicy = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Amp orb portals (.amp/services.yaml) serve the dev server from PUBLIC_URL's host.
+  allowedDevOrigins: process.env.PUBLIC_URL ? [new URL(process.env.PUBLIC_URL).hostname] : [],
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
