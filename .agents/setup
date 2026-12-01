@@ -38,17 +38,18 @@ install_node() {
     sudo chmod -R a+rX "$node_dir"
   fi
 
-  local marker="# holisticvn: Node.js $node_major from .nvmrc"
-  if ! grep -Fqx "$marker" "$HOME/.bash_profile" 2>/dev/null; then
-    cat >> "$HOME/.bash_profile" <<EOF
-
-$marker
+  # One managed block, rewritten each run so a changed .nvmrc replaces it.
+  local begin="# BEGIN holisticvn Node.js from .nvmrc" end="# END holisticvn Node.js from .nvmrc"
+  touch "$HOME/.bash_profile"
+  sed -i "/^$begin\$/,/^$end\$/d" "$HOME/.bash_profile"
+  cat >> "$HOME/.bash_profile" <<EOF
+$begin
 case ":\$PATH:" in
   *":$node_dir/bin:"*) ;;
   *) export PATH="$node_dir/bin:\$PATH" ;;
 esac
+$end
 EOF
-  fi
 }
 
 install_deps() {
